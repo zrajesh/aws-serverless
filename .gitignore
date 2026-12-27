@@ -1,0 +1,10 @@
+node_modules/
+dist/
+build/
+*.zip
+.env
+.env.*
+!.env.example
+.aws-sam/
+*.log
+.DS_Store
