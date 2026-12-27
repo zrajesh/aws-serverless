@@ -8,3 +8,4 @@ build/
 .aws-sam/
 *.log
 .DS_Store
+infra/.state.env*

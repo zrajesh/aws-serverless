@@ -40,13 +40,29 @@ Follows the video's chapters.
 
 - [x] DynamoDB table (`docs/api-contract.md`)
 - [x] IAM role for Lambda: `AWSLambdaBasicExecutionRole` + `infra/policies/lambda-dynamodb.json`
-- [ ] Lambda functions and HTTP API routes, test each with curl
-- [ ] Move shared code into the layer (`scripts/package.sh`)
-- [ ] React frontend calling the API (`frontend/.env.example`)
-- [ ] Cognito user pool + JWT authorizer on the routes
-- [ ] S3 + CloudFront with OAC (`infra/policies/s3-cloudfront-oac.json`), route `/coffee*` to the API
+- [x] Lambda functions, layer and HTTP API routes (infra, code still to write)
+- [ ] Write the handlers and the layer's `utils.mjs`, test each route with curl
+- [ ] React frontend calling the API
+- [x] Cognito user pool, app client, hosted login, JWT authorizer (created, not attached yet)
+- [ ] Turn auth on (`scripts/auth.sh on`) and add login to the frontend
+- [x] S3 + CloudFront with OAC, `/coffee*` routed to the API
 - [ ] Custom domain
 - [ ] Clean up every resource
+
+## AWS resources
+
+Everything except the table and `CoffeeShopRole` is created by `infra/setup.sh` (AWS CLI, ap-southeast-2).
+It writes the IDs to `infra/.state.env` and fills `frontend/.env`, both gitignored.
+
+| Script | What it does |
+|---|---|
+| `infra/setup.sh` | create or update everything; rerun after changing handler code to redeploy it |
+| `scripts/deploy-frontend.sh` | build the frontend, upload to S3, invalidate CloudFront |
+| `scripts/auth.sh on\|off` | attach or detach the Cognito authorizer on all routes |
+| `infra/teardown.sh` | delete everything `setup.sh` made |
+
+Handlers are `index.handler`, the table name comes in as `process.env.tableName`, and the
+layer is mounted at `/opt/nodejs/`. Make a test user in Cognito → User pools → coffeeshop-users.
 
 ## Things to do better than the tutorial
 
