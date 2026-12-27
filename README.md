@@ -30,6 +30,7 @@ scripts/package.sh                                 zips the layer and functions 
 ## Prerequisites
 
 - Node 24 (`nvm use`), Lambda runtime `nodejs24.x`
+- Region `ap-southeast-2` for everything (the table lives there)
 - AWS CLI v2 with a profile for a non-root IAM user
 - A billing alarm on the account before creating anything
 
@@ -37,8 +38,8 @@ scripts/package.sh                                 zips the layer and functions 
 
 Follows the video's chapters.
 
-- [ ] DynamoDB table (`docs/api-contract.md`)
-- [ ] IAM role for Lambda: `AWSLambdaBasicExecutionRole` + `infra/policies/lambda-dynamodb.json`
+- [x] DynamoDB table (`docs/api-contract.md`)
+- [x] IAM role for Lambda: `AWSLambdaBasicExecutionRole` + `infra/policies/lambda-dynamodb.json`
 - [ ] Lambda functions and HTTP API routes, test each with curl
 - [ ] Move shared code into the layer (`scripts/package.sh`)
 - [ ] React frontend calling the API (`frontend/.env.example`)

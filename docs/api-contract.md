@@ -1,12 +1,12 @@
 # API contract
 
-One DynamoDB table, partition key `coffeeId` (String). On-demand capacity is fine.
+Table `coffeeshop` in ap-southeast-2, partition key `coffeeid` (String), on-demand.
 
 ## Item
 
 | Field | Type | Notes |
 |---|---|---|
-| coffeeId | string | partition key, set by the client on create |
+| coffeeid | string | partition key, set by the client on create |
 | name | string | `name` is a DynamoDB reserved word, alias it in expressions |
 | price | number | |
 | available | boolean | |
