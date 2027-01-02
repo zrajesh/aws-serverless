@@ -84,7 +84,7 @@ done
 
 echo "== s3 bucket"
 BUCKET="${BUCKET:-$APP-frontend-$ACCOUNT}"
-if ! aws s3api head-bucket --bucket "$BUCKET" 2>/dev/null; then
+if ! aws s3api head-bucket --bucket "$BUCKET" >/dev/null 2>&1; then
   aws s3api create-bucket --bucket "$BUCKET" --create-bucket-configuration "LocationConstraint=$AWS_REGION" >/dev/null
   aws s3api put-public-access-block --bucket "$BUCKET" \
     --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
@@ -92,6 +92,14 @@ fi
 save BUCKET "$BUCKET"
 
 echo "== cloudfront"
+if [ -z "${FN_ARN:-}" ]; then
+  etag=$(aws cloudfront create-function --name "$APP-spa-rewrite" \
+    --function-config Comment=spa-rewrite,Runtime=cloudfront-js-2.0 \
+    --function-code "fileb://$root/infra/cloudfront/spa-rewrite.js" --query ETag --output text)
+  FN_ARN=$(aws cloudfront publish-function --name "$APP-spa-rewrite" --if-match "$etag" \
+    --query FunctionSummary.FunctionMetadata.FunctionARN --output text)
+  save FN_ARN "$FN_ARN"
+fi
 if [ -z "${DIST_ID:-}" ]; then
   OAC_ID=$(aws cloudfront create-origin-access-control --origin-access-control-config \
     "Name=$APP-oac,SigningProtocol=sigv4,SigningBehavior=always,OriginAccessControlOriginType=s3" \
@@ -114,7 +122,9 @@ if [ -z "${DIST_ID:-}" ]; then
   ]},
   "DefaultCacheBehavior": {
     "TargetOriginId": "s3", "ViewerProtocolPolicy": "redirect-to-https", "Compress": true,
-    "CachePolicyId": "658327ea-f89d-4fab-a63d-7e88639e58f6"
+    "CachePolicyId": "658327ea-f89d-4fab-a63d-7e88639e58f6",
+    "FunctionAssociations": { "Quantity": 1, "Items": [
+      { "FunctionARN": "$FN_ARN", "EventType": "viewer-request" } ] }
   },
   "CacheBehaviors": { "Quantity": 1, "Items": [
     { "PathPattern": "/coffee*", "TargetOriginId": "api", "ViewerProtocolPolicy": "https-only",
@@ -123,10 +133,7 @@ if [ -z "${DIST_ID:-}" ]; then
       "CachePolicyId": "4135ea2d-6df8-44a3-9df3-4b5a84be39ad",
       "OriginRequestPolicyId": "b689b0a8-53d0-40ab-baf2-68738e2966ac" }
   ]},
-  "CustomErrorResponses": { "Quantity": 2, "Items": [
-    { "ErrorCode": 403, "ResponsePagePath": "/index.html", "ResponseCode": "200", "ErrorCachingMinTTL": 10 },
-    { "ErrorCode": 404, "ResponsePagePath": "/index.html", "ResponseCode": "200", "ErrorCachingMinTTL": 10 }
-  ]}
+  "CustomErrorResponses": { "Quantity": 0 }
 }
 EOF
   read -r DIST_ID CF_DOMAIN < <(aws cloudfront create-distribution --distribution-config "file://$dist/cf.json" \
@@ -154,6 +161,7 @@ echo "== cognito"
 if [ -z "${POOL_ID:-}" ]; then
   POOL_ID=$(aws cognito-idp create-user-pool --pool-name "$APP-users" \
     --username-attributes email --auto-verified-attributes email \
+    --admin-create-user-config AllowAdminCreateUserOnly=true \
     --policies 'PasswordPolicy={MinimumLength=12,RequireUppercase=true,RequireLowercase=true,RequireNumbers=true,RequireSymbols=false}' \
     --query UserPool.Id --output text)
   save POOL_ID "$POOL_ID"
@@ -164,7 +172,7 @@ if [ -z "${CLIENT_ID:-}" ]; then
     --allowed-o-auth-flows code --allowed-o-auth-scopes openid email phone --allowed-o-auth-flows-user-pool-client \
     --callback-urls "http://localhost:5173" "https://$CF_DOMAIN" \
     --logout-urls "http://localhost:5173" "https://$CF_DOMAIN" \
-    --explicit-auth-flows ALLOW_REFRESH_TOKEN_AUTH ALLOW_USER_SRP_AUTH \
+    --explicit-auth-flows ALLOW_REFRESH_TOKEN_AUTH ALLOW_USER_SRP_AUTH ALLOW_ADMIN_USER_PASSWORD_AUTH \
     --query UserPoolClient.ClientId --output text)
   save CLIENT_ID "$CLIENT_ID"
 fi
@@ -186,13 +194,13 @@ fi
 aws apigatewayv2 update-api --api-id "$API_ID" --cors-configuration \
   "AllowOrigins=http://localhost:5173,https://$CF_DOMAIN,AllowMethods=GET,POST,PUT,DELETE,OPTIONS,AllowHeaders=content-type,authorization,MaxAge=300" >/dev/null
 
-echo "== frontend .env"
-cat > "$root/frontend/.env" <<EOF
-VITE_API_URL=$API_URL
-VITE_COGNITO_AUTHORITY=https://cognito-idp.$AWS_REGION.amazonaws.com/$POOL_ID
+echo "== frontend env"
+cognito_env="VITE_COGNITO_AUTHORITY=https://cognito-idp.$AWS_REGION.amazonaws.com/$POOL_ID
 VITE_COGNITO_CLIENT_ID=$CLIENT_ID
-VITE_COGNITO_REDIRECT_URI=http://localhost:5173
-EOF
+VITE_COGNITO_DOMAIN=$COGNITO_DOMAIN"
+# local dev calls API Gateway directly; the deployed build calls /coffee on its own origin
+printf 'VITE_API_URL=%s\n%s\n' "$API_URL" "$cognito_env" > "$root/frontend/.env"
+printf 'VITE_API_URL=\n%s\n' "$cognito_env" > "$root/frontend/.env.production"
 
 echo
 echo "API:        $API_URL"

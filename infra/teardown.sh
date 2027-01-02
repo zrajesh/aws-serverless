@@ -21,6 +21,10 @@ if [ -n "${DIST_ID:-}" ]; then
   etag=$(aws cloudfront get-distribution --id "$DIST_ID" --query ETag --output text)
   aws cloudfront delete-distribution --id "$DIST_ID" --if-match "$etag"
 fi
+if [ -n "${FN_ARN:-}" ]; then
+  etag=$(aws cloudfront describe-function --name "$APP-spa-rewrite" --query ETag --output text)
+  aws cloudfront delete-function --name "$APP-spa-rewrite" --if-match "$etag"
+fi
 if [ -n "${OAC_ID:-}" ]; then
   etag=$(aws cloudfront get-origin-access-control --id "$OAC_ID" --query ETag --output text)
   aws cloudfront delete-origin-access-control --id "$OAC_ID" --if-match "$etag"

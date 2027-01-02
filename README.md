@@ -19,9 +19,10 @@ browser -> CloudFront -> S3 (private, React build)
 
 ```
 backend/
-  functions/{get,create,update,delete}/index.mjs   one Lambda per route (stubs)
-  layer/nodejs/                                    shared code + SDK, deployed as a layer
-frontend/                                          Vite + React
+  functions/{get,create,update,delete}/index.mjs   one thin Lambda per route
+  layer/nodejs/                                    http.mjs, coffee.mjs (validation), repo.mjs (DynamoDB)
+  test/                                            unit tests, `npm test`
+frontend/                                          Vite + React, src/auth and src/features/coffee
 infra/policies/                                    IAM and bucket policy templates
 docs/api-contract.md                               table design and routes
 scripts/package.sh                                 zips the layer and functions into dist/
@@ -40,11 +41,10 @@ Follows the video's chapters.
 
 - [x] DynamoDB table (`docs/api-contract.md`)
 - [x] IAM role for Lambda: `AWSLambdaBasicExecutionRole` + `infra/policies/lambda-dynamodb.json`
-- [x] Lambda functions, layer and HTTP API routes (infra, code still to write)
-- [ ] Write the handlers and the layer's `utils.mjs`, test each route with curl
-- [ ] React frontend calling the API
-- [x] Cognito user pool, app client, hosted login, JWT authorizer (created, not attached yet)
-- [ ] Turn auth on (`scripts/auth.sh on`) and add login to the frontend
+- [x] Lambda functions, layer and HTTP API routes
+- [x] Handlers: validation, pagination, structured logs (`backend/`, `npm test`)
+- [x] React frontend calling the API
+- [x] Cognito user pool, hosted login, JWT authorizer on every route
 - [x] S3 + CloudFront with OAC, `/coffee*` routed to the API
 - [ ] Custom domain
 - [ ] Clean up every resource
@@ -59,15 +59,27 @@ It writes the IDs to `infra/.state.env` and fills `frontend/.env`, both gitignor
 | `infra/setup.sh` | create or update everything; rerun after changing handler code to redeploy it |
 | `scripts/deploy-frontend.sh` | build the frontend, upload to S3, invalidate CloudFront |
 | `scripts/auth.sh on\|off` | attach or detach the Cognito authorizer on all routes |
+| `scripts/smoke.sh [url]` | end-to-end test of every route against the real table (`TOKEN=...` when auth is on) |
 | `infra/teardown.sh` | delete everything `setup.sh` made |
 
 Handlers are `index.handler`, the table name comes in as `process.env.tableName`, and the
-layer is mounted at `/opt/nodejs/`. Make a test user in Cognito → User pools → coffeeshop-users.
+layer is mounted at `/opt/nodejs/`. A CloudFront Function (`infra/cloudfront/spa-rewrite.js`)
+sends app routes to `index.html`, so API 404s aren't swallowed.
+
+Self sign-up is off. Add a user in Cognito → User pools → coffeeshop-users → Create user,
+or `aws cognito-idp admin-create-user --user-pool-id <id> --username you@example.com`.
+
+Run locally with `cd frontend && npm run dev` (uses `frontend/.env`, calls API Gateway directly).
 
 ## Things to do better than the tutorial
 
-- Scope the IAM policy to the one table ARN, not `*`.
-- Validate request bodies, and return 400 for bad input, not 409.
-- Paginate the Scan (`LastEvaluatedKey`) instead of returning the whole table.
-- The video keeps the Cognito token in sessionStorage. Look at what that exposes to XSS and what the alternatives cost.
-- Later: move the console clicks into SAM or CDK.
+Done:
+- IAM policy scoped to the one table ARN.
+- Request bodies validated, 400 for bad input, 409 only for a duplicate id.
+- Scan is paginated with an opaque cursor instead of returning the whole table.
+- Tokens are kept in memory, not sessionStorage like the video.
+
+Still open:
+- httpOnly cookie sessions need a small token-exchange backend in front of Cognito.
+- Move the CLI scripts into SAM or CDK.
+- Custom domain.
