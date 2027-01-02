@@ -60,6 +60,7 @@ It writes the IDs to `infra/.state.env` and fills `frontend/.env`, both gitignor
 | `scripts/deploy-frontend.sh` | build the frontend, upload to S3, invalidate CloudFront |
 | `scripts/auth.sh on\|off` | attach or detach the Cognito authorizer on all routes |
 | `scripts/smoke.sh [url]` | end-to-end test of every route against the real table (`TOKEN=...` when auth is on) |
+| `scripts/pause.sh on\|off` | stop all traffic (CloudFront off, API endpoint off, Lambdas blocked) or resume; nothing is deleted |
 | `infra/teardown.sh` | delete everything `setup.sh` made |
 
 Handlers are `index.handler`, the table name comes in as `process.env.tableName`, and the
